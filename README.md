@@ -13,7 +13,7 @@ End-to-end checks for the [TeamCity Google Cloud Agents plugin](https://github.c
 Build the plugin first, then point the harness at the server zip (the agent part is taken from inside it):
 
 ```bash
-cd ../teamcity-google-agent && ./gradlew build   # needs JDK 11 to 15 with Gradle 6.6, any JDK 11+ with Gradle 7.6
+cd ../teamcity-google-agent && ./gradlew build   # needs JDK 11 or newer
 cd ../teamcity-google-agent-test-harness
 ./gradlew test -Pplugin.zip=../teamcity-google-agent/google-cloud-server/build/distributions/cloud-google.zip
 ```

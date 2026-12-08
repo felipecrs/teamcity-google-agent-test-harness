@@ -7,8 +7,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.Map;
 import jetbrains.buildServer.clouds.CloudInstanceUserData;
 import org.awaitility.Awaitility;
@@ -91,6 +93,9 @@ class AgentPluginTest {
             assertThat(agent.getLogs()).doesNotContain("NoClassDefFoundError", "NoSuchMethodError", "ClassNotFoundException", "LinkageError");
         } finally {
             stub.stop(0);
+            try (var files = Files.walk(agentPart)) {
+                files.sorted(Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+            }
         }
     }
 }

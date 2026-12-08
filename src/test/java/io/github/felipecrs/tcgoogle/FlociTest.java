@@ -4,13 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.Testcontainers;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -21,6 +28,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
  */
 class FlociTest {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String FLOCI_IMAGE = "floci/floci-gcp:0.14.0";
     private static final String PROJECT = "harness";
     private static final String ZONE = "us-central1-a";
     private final HttpClient http = HttpClient.newHttpClient();
@@ -28,7 +36,7 @@ class FlociTest {
     @Test
     void profileStartsAndTerminatesAnInstance() throws Exception {
         try (Network network = Network.newNetwork();
-             GenericContainer<?> floci = new GenericContainer<>("floci/floci-gcp:latest")
+             GenericContainer<?> floci = new GenericContainer<>(FLOCI_IMAGE)
                      .withNetwork(network).withNetworkAliases("floci-gcp").withExposedPorts(4588)
                      .waitingFor(Wait.forHttp("/").forStatusCodeMatching(c -> c < 500).withStartupTimeout(Duration.ofMinutes(2)));
              TeamCityServer server = new TeamCityServer("2024.12", Plugin.serverZip(), network)
@@ -70,10 +78,10 @@ class FlociTest {
      */
     @Test
     void instanceRequestCarriesTheNetworkOfTheImage() throws Exception {
-        java.util.concurrent.BlockingQueue<String> inserts = new java.util.concurrent.LinkedBlockingQueue<>();
-        com.sun.net.httpserver.HttpServer proxy = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(0), 0);
+        BlockingQueue<String> inserts = new LinkedBlockingQueue<>();
+        HttpServer proxy = HttpServer.create(new InetSocketAddress(0), 0);
         try (Network network = Network.newNetwork();
-             GenericContainer<?> floci = new GenericContainer<>("floci/floci-gcp:latest")
+             GenericContainer<?> floci = new GenericContainer<>(FLOCI_IMAGE)
                      .withExposedPorts(4588)
                      .waitingFor(Wait.forHttp("/").forStatusCodeMatching(c -> c < 500).withStartupTimeout(Duration.ofMinutes(2)))) {
             floci.start();
@@ -93,7 +101,7 @@ class FlociTest {
                 try {
                     r = http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
                 } catch (InterruptedException e) {
-                    throw new java.io.IOException(e);
+                    throw new IOException(e);
                 }
                 ex.getResponseHeaders().add("Content-Type", "application/json");
                 ex.sendResponseHeaders(r.statusCode(), r.body().length == 0 ? -1 : r.body().length);
@@ -102,7 +110,7 @@ class FlociTest {
             });
             proxy.start();
             int port = proxy.getAddress().getPort();
-            org.testcontainers.Testcontainers.exposeHostPorts(port);
+            Testcontainers.exposeHostPorts(port);
 
             try (TeamCityServer server = new TeamCityServer("2024.12", Plugin.serverZip(), network)
                     .withServerOpts("-Dteamcity.google.api.endpoint=http://host.testcontainers.internal:" + port)) {
@@ -110,7 +118,7 @@ class FlociTest {
                 server.init();
                 server.rest("POST", "/app/rest/projects/_Root/projectFeatures", ServerPluginTest.profile(image(false)));
 
-                String insert = inserts.poll(2, java.util.concurrent.TimeUnit.MINUTES);
+                String insert = inserts.poll(2, TimeUnit.MINUTES);
                 assertThat(insert).as("instance insert request").isNotNull();
                 JsonNode nic = JSON.readTree(insert).path("networkInterfaces").get(0);
                 assertThat(nic.path("network").asText()).endsWith("global/networks/net1");
@@ -144,7 +152,6 @@ class FlociTest {
     }
 
     private JsonNode instances(String compute) throws Exception {
-        
         JsonNode all = JSON.readTree(get(compute + "/aggregated/instances").body()).path("items");
         var list = JSON.createArrayNode();
         all.forEach(zone -> zone.path("instances").forEach(list::add));
