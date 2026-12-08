@@ -64,9 +64,70 @@ class FlociTest {
         }
     }
 
+    /**
+     * An image that names a network and no subnet must create the instance on that network. floci insists on a
+     * subnet, so the instance itself is refused: the test looks at the request the plugin sends instead.
+     */
+    @Test
+    void instanceRequestCarriesTheNetworkOfTheImage() throws Exception {
+        java.util.concurrent.BlockingQueue<String> inserts = new java.util.concurrent.LinkedBlockingQueue<>();
+        com.sun.net.httpserver.HttpServer proxy = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(0), 0);
+        try (Network network = Network.newNetwork();
+             GenericContainer<?> floci = new GenericContainer<>("floci/floci-gcp:latest")
+                     .withExposedPorts(4588)
+                     .waitingFor(Wait.forHttp("/").forStatusCodeMatching(c -> c < 500).withStartupTimeout(Duration.ofMinutes(2)))) {
+            floci.start();
+            String flociUrl = "http://" + floci.getHost() + ":" + floci.getMappedPort(4588);
+            seed(flociUrl + "/compute/v1/projects/" + PROJECT);
+
+            // Forwards everything to floci and keeps the body of every instance insert
+            proxy.createContext("/", ex -> {
+                byte[] body = ex.getRequestBody().readAllBytes();
+                String path = ex.getRequestURI().toString();
+                if ("POST".equals(ex.getRequestMethod()) && path.contains("/instances")) inserts.add(new String(body));
+                HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(flociUrl + path))
+                        .method(ex.getRequestMethod(), HttpRequest.BodyPublishers.ofByteArray(body));
+                String type = ex.getRequestHeaders().getFirst("Content-Type");
+                if (type != null) b.header("Content-Type", type);
+                HttpResponse<byte[]> r;
+                try {
+                    r = http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
+                } catch (InterruptedException e) {
+                    throw new java.io.IOException(e);
+                }
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(r.statusCode(), r.body().length == 0 ? -1 : r.body().length);
+                if (r.body().length > 0) ex.getResponseBody().write(r.body());
+                ex.close();
+            });
+            proxy.start();
+            int port = proxy.getAddress().getPort();
+            org.testcontainers.Testcontainers.exposeHostPorts(port);
+
+            try (TeamCityServer server = new TeamCityServer("2024.12", Plugin.serverZip(), network)
+                    .withServerOpts("-Dteamcity.google.api.endpoint=http://host.testcontainers.internal:" + port)) {
+                server.start();
+                server.init();
+                server.rest("POST", "/app/rest/projects/_Root/projectFeatures", ServerPluginTest.profile(image(false)));
+
+                String insert = inserts.poll(2, java.util.concurrent.TimeUnit.MINUTES);
+                assertThat(insert).as("instance insert request").isNotNull();
+                JsonNode nic = JSON.readTree(insert).path("networkInterfaces").get(0);
+                assertThat(nic.path("network").asText()).endsWith("global/networks/net1");
+                assertThat(nic.path("name").asText()).doesNotContain("net1");
+            }
+        } finally {
+            proxy.stop(0);
+        }
+    }
+
     private static String image() {
+        return image(true);
+    }
+
+    private static String image(boolean withSubnet) {
         return "[{\"source-id\":\"img1\",\"imageType\":\"Image\",\"sourceImage\":\"img1\",\"zone\":\"" + ZONE
-                + "\",\"network\":\"net1\",\"subnet\":\"sub1\",\"machineType\":\"e2-small\",\"maxInstances\":1,\"profileId\":\"google-1\"}]";
+                + "\",\"network\":\"net1\"," + (withSubnet ? "\"subnet\":\"sub1\"," : "") + "\"machineType\":\"e2-small\",\"maxInstances\":1,\"profileId\":\"google-1\"}]";
     }
 
     /** floci answers every write with an operation that completes later, so each resource waits for its dependency. */
