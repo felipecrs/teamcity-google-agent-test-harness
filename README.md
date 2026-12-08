@@ -6,6 +6,7 @@ End-to-end checks for the [TeamCity Google Cloud Agents plugin](https://github.c
 | --- | --- |
 | `ServerPluginTest` | The server zip loads in its own classloader, and a cloud profile builds the connector, parses a service account key and runs an instance listing through the Google SDK. The key's token URL points at a closed local port, so nothing reaches Google. No `NoClassDefFoundError`, `NoSuchMethodError` or similar anywhere in the server logs. |
 | `AgentPluginTest` | A real TeamCity agent with the agent part of the plugin reads instance metadata from a stub of the Google metadata server (gson and httpclient), registers with the name in that metadata, and gets the configuration parameters it carries. |
+| `FlociTest` | Against the [floci-gcp](https://floci.io/floci-gcp/) emulator instead of Google, a cloud profile starts a VM from an image (with the TeamCity metadata set) and terminates it. |
 
 ## Run it
 
@@ -27,4 +28,4 @@ The harness accepts the [TeamCity license agreement](https://www.jetbrains.com/l
 
 ## Known limits
 
-- VM start, stop and delete are not covered: the plugin only lets two of its Google clients take a custom endpoint, so an emulator such as [floci-gcp](https://floci.io/floci-gcp/) cannot stand in for Google yet.
+- Stop, reset and the settings-page lookups (zones, machine types, networks) are not covered yet, and nothing here talks to real Google Cloud.
