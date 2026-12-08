@@ -23,7 +23,7 @@ class ServerPluginTest {
             "NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError|LinkageError|ClassNotFoundException|VerifyError|IncompatibleClassChangeError|ExceptionInInitializerError");
 
     static String[] versions() {
-        return System.getProperty("teamcity.versions", "2024.12").split(",");
+        return System.getProperty("teamcity.versions", "2024.12,2026.2.3").split(",");
     }
 
     @ParameterizedTest(name = "TeamCity {0}")

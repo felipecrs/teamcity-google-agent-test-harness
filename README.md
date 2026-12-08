@@ -19,7 +19,7 @@ cd ../teamcity-google-agent-test-harness
 
 Needs Docker and JDK 11 or newer. With Colima, set `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`. Images used: `jetbrains/teamcity-server` and `jetbrains/teamcity-agent` (a few GB each on first pull).
 
-`-Pteamcity.versions=2024.12` picks the TeamCity versions for `ServerPluginTest` (default `2024.12`, the oldest the plugin supports).
+`-Pteamcity.versions=2024.12` picks the TeamCity versions for `ServerPluginTest` (default `2024.12,2026.2.3`: the oldest the plugin supports and a current one).
 
 ## License
 
@@ -27,5 +27,4 @@ The harness accepts the [TeamCity license agreement](https://www.jetbrains.com/l
 
 ## Known limits
 
-- TeamCity 2026.2.3 is not automated yet: it no longer prints the super user token, and its license screen sits in the maintenance wizard. The plugin itself loads and runs a profile there (checked by hand).
 - VM start, stop and delete are not covered: the plugin only lets two of its Google clients take a custom endpoint, so an emulator such as [floci-gcp](https://floci.io/floci-gcp/) cannot stand in for Google yet.
